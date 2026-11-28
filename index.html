@@ -266,7 +266,8 @@ function toggleStep(id, k) {
 function delGoal(id) {
     if (!confirm("Точно удалить цель со всеми шагами?")) return;
     save(load().filter(function(x) { return x.id !== id; }));
-    location.hash = "#";
+    if (location.hash !== "#") location.hash = "#";
+    else route();
 }
 
 function route() {
