@@ -96,6 +96,16 @@ button.del.mini { padding: 4px 10px; font-size: 14px; margin: 0; float: right; }
 }
 .bar div { background: linear-gradient(90deg, #e94560, #ffd166); height: 100%; }
 .err { border: 2px solid #e94560; }
+.remind {
+    background: rgba(255, 150, 60, 0.12);
+    border: 2px solid #ffa94d;
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin: 12px 0;
+    cursor: pointer;
+}
+.remind:hover { background: rgba(255, 150, 60, 0.22); }
+.remind .rtitle { color: #ffa94d; font-weight: bold; }
 .win {
     background: linear-gradient(135deg, rgba(255,209,102,0.18), rgba(233,69,96,0.15));
     border: 2px solid #ffd166;
@@ -156,10 +166,68 @@ function esc(s) {
     return d.innerHTML;
 }
 
+function startISO(x) {
+    if (x.createdISO) return new Date(x.createdISO);
+    var p = (x.created || "").split(".");
+    if (p.length === 3) return new Date(p[2], p[1] - 1, p[0]);
+    return new Date();
+}
+
+function deadline(x, k) {
+    var d = startISO(x);
+    for (var i = 0; i <= k; i++) d.setDate(d.getDate() + (+x.steps[i].days || 1));
+    return d;
+}
+
+function overdueList() {
+    var now = new Date();
+    var out = [];
+    load().forEach(function(x) {
+        for (var k = 0; k < x.steps.length; k++) {
+            if (x.steps[k].done) continue;
+            if (now >= deadline(x, k)) out.push({ goal: x, k: k });
+            break;
+        }
+    });
+    return out;
+}
+
+function checkNotifs() {
+    var list = overdueList();
+    if (!list.length) return;
+    var x = list[0];
+    var msg = "⏰ Пора проверить шаг " + (x.k + 1) + " по цели «" + x.goal.title + "»: " + x.goal.steps[x.k].title;
+    try {
+        if (window.Notification && Notification.permission === "granted") new Notification("Цели", { body: msg });
+    } catch (e) {}
+}
+setInterval(checkNotifs, 30 * 60 * 1000);
+
+function enableNotif() {
+    if (!window.Notification) { alert("Твой браузер не умеет уведомления"); return; }
+    Notification.requestPermission().then(function(p) {
+        if (p === "granted") {
+            checkNotifs();
+            route();
+        }
+    });
+}
+
 function home() {
     var g = load();
     var left = FREE_PLANS - +localStorage.getItem("planCount");
     var h = "<h1>⭐ Цели</h1><p>Напиши свою цель — и получи план, как её достичь.</p>";
+    overdueList().forEach(function(o) {
+        var s = o.goal.steps[o.k];
+        h += '<div class="remind" onclick="location.hash=\'#/p/' + o.goal.id + '\'">';
+        h += '<span class="rtitle">⏰ Время шага ' + (o.k + 1) + ' вышло!</span>';
+        h += "<p style=\"margin:6px 0 0\">По цели <b>" + esc(o.goal.title) + "</b>: " + esc(s.title)
+            + ". Сделал? Поставь галочку и продолжай путь к цели!</p></div>";
+    });
+    if (window.Notification && Notification.permission === "default") {
+        h += '<div class="card"><button onclick="enableNotif()">🔔 Включить уведомления</button>';
+        h += '<p class="small">Будем напоминать, когда время шага выйдет.</p></div>';
+    }
     h += '<div class="card">';
     if (left > 0) {
         h += '<p class="small">Осталось бесплатных планов: ' + left + " из " + FREE_PLANS + "</p>";
@@ -195,6 +263,11 @@ function plan(id) {
     var h = '<a href="#">&larr; Мои цели</a>';
     h += '<button class="del mini" onclick="delGoal(' + x.id + ')">🗑</button>';
     h += "<h1>⭐ " + esc(x.title) + "</h1>";
+    var firstPending = x.steps.findIndex(function(s) { return !s.done; });
+    if (firstPending >= 0 && new Date() >= deadline(x, firstPending)) {
+        h += '<div class="remind" onclick="void(0)"><span class="rtitle">⏰ Время шага ' + (firstPending + 1) + ' вышло!</span>';
+        h += '<p style="margin:6px 0 0">Сделал? Поставь галочку выше и продолжай выполнять, чтобы прийти к цели!</p></div>';
+    }
     var names = { 10: "⚡ Быстрый · 10 дней", 30: "🗓 Средний · 30 дней", 365: "🏔 Долгий · год" };
     h += '<p class="small">План: ' + (names[x.horizon] || "🗓 примерно " + (x.horizon || 30) + " дней") + "</p>";
     if (x.steps.length && done === x.steps.length) {
@@ -240,7 +313,7 @@ function createPlan(days) {
     askAI("Моя цель: " + dream + ". План должен занять примерно " + days + " дней.").then(function(steps) {
         var g = load();
         var id = g.reduce(function(m, x) { return Math.max(m, x.id); }, 0) + 1;
-        g.unshift({ id: id, title: dream, horizon: days, created: new Date().toLocaleDateString("ru"), steps: steps });
+        g.unshift({ id: id, title: dream, horizon: days, created: new Date().toLocaleDateString("ru"), createdISO: new Date().toISOString(), steps: steps });
         save(g);
         localStorage.setItem("planCount", +localStorage.getItem("planCount") + 1);
         location.hash = "#/p/" + id;
