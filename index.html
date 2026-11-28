@@ -129,6 +129,10 @@ button.del.mini { padding: 4px 10px; font-size: 14px; margin: 0; float: right; }
 var FREE_PLANS = 2;
 var PRICE_MONTH = 200;
 var PRICE_YEAR = 1000;
+var PAY_PHONE = "+7-XXX-XXX-XX-XX";
+var PAY_BANK = "Т-Банк (СБП)";
+var MONTH_CODES = ["CELI-M7K2", "CELI-M9X4", "CELI-M5Q8"];
+var YEAR_CODES = ["CELI-Y4T6", "CELI-Y8W1"];
 var SYS = "Ты помощник, который помогает человеку достигать его целей. "
     + "Ты получаешь цель человека и составляешь план из 5-10 шагов. "
     + "Правила по шагам: каждый шаг - конкретное действие с понятным результатом, а не растянутый кусок цели. "
@@ -138,6 +142,8 @@ var SYS = "Ты помощник, который помогает человек
     + "Если срока нет, ставь реалистичное время. "
     + "В detail напиши 1-2 предложения: как именно делать шаг и как понять, что он готов. "
     + 'Ответ верни СТРОГО в формате JSON без пояснений: {"steps": [{"title": "название шага", "detail": "как именно делать", "days": 3}]}, где days - сколько дней делать этот шаг.';
+
+function isPremium() { return localStorage.getItem("premium") === "1"; }
 
 function load() {
     try { return JSON.parse(localStorage.getItem("goals")) || []; }
@@ -215,8 +221,9 @@ function enableNotif() {
 
 function home() {
     var g = load();
-    var left = FREE_PLANS - +localStorage.getItem("planCount");
+    var left = isPremium() ? 999 : FREE_PLANS - +localStorage.getItem("planCount");
     var h = "<h1>⭐ Цели</h1><p>Напиши свою цель — и получи план, как её достичь.</p>";
+    if (isPremium()) h += '<div class="win"><div class="big">👑 Премиум активен</div><p class="small">Планы без ограничений</p></div>';
     overdueList().forEach(function(o) {
         var s = o.goal.steps[o.k];
         h += '<div class="remind" onclick="location.hash=\'#/p/' + o.goal.id + '\'">';
@@ -229,8 +236,11 @@ function home() {
         h += '<p class="small">Будем напоминать, когда время шага выйдет.</p></div>';
     }
     h += '<div class="card">';
-    if (left > 0) {
-        h += '<p class="small">Осталось бесплатных планов: ' + left + " из " + FREE_PLANS + "</p>";
+    if (isPremium()) {
+        h += '<p class="small">Премиум: планы без ограничений 👑</p>';
+    } else if (left > 0) {
+        h += '<p class="small">Осталось бесплатных планов: ' + left + " из " + FREE_PLANS
+            + ' · <a href="#/pay">Оформить подписку</a></p>';
     } else {
         h += '<p class="small">Бесплатные планы закончились. <button onclick="location.hash=\'#/pay\'">Оформить подписку</button></p>';
     }
@@ -292,12 +302,37 @@ function plan(id) {
 
 function pay() {
     var h = '<a href="#">&larr; На главную</a><h1>Подписка ⭐</h1>';
+    if (isPremium()) {
+        h += '<div class="win"><div class="big">👑 У тебя уже премиум</div><p>Спасибо, что поддерживаешь проект!</p></div>';
+        h += '<p class="small"><a href="#" onclick="localStorage.removeItem(\'premium\');route();return false">Сбросить премиум (для теста)</a></p>';
+        app.innerHTML = h;
+        return;
+    }
     h += "<p>Без подписки — " + FREE_PLANS + " бесплатных плана. С подпиской — планы без ограничений.</p>";
     h += '<div class="card"><span class="stitle">Месяц — ' + PRICE_MONTH + ' ₽</span><p class="small">Для тех, кто пробует</p>';
-    h += '<button disabled>Оплата скоро 🔒</button></div>';
+    h += '<p>1. Переведи ' + PRICE_MONTH + ' ₽ по СБП на номер <b>' + PAY_PHONE + "</b> (" + PAY_BANK + ")</p>";
+    h += "<p>2. Напиши автору сайта, что оплатил — получишь код</p>";
+    h += "<p>3. Введи код ниже 👇</p></div>";
     h += '<div class="card"><span class="stitle">Год — ' + PRICE_YEAR + ' ₽</span><p class="small">Выгода: 2 месяца бесплатно</p>';
-    h += '<button disabled>Оплата скоро 🔒</button></div>';
+    h += "<p>Переведи " + PRICE_YEAR + " ₽ тем же способом и получи годовой код.</p></div>";
+    h += '<div class="card"><h2>Код активации 🔑</h2>';
+    h += '<input type="text" id="code" placeholder="Например: CELI-XXXX">';
+    h += '<button onclick="activateCode()">Активировать</button>';
+    h += '<p id="codemsg" class="small"></p></div>';
     app.innerHTML = h;
+}
+
+function activateCode() {
+    var c = document.getElementById("code").value.trim().toUpperCase();
+    var msg = document.getElementById("codemsg");
+    if (MONTH_CODES.indexOf(c) >= 0 || YEAR_CODES.indexOf(c) >= 0) {
+        localStorage.setItem("premium", "1");
+        home();
+        app.innerHTML = '<div class="win"><div class="big">👑 Премиум активирован!</div><p>Планы теперь без ограничений. Спасибо за поддержку!</p></div>' + app.innerHTML;
+    } else {
+        msg.textContent = "❌ Код не подходит. Проверь написание (буквы заглавные, через дефис).";
+        msg.style.color = "#ff6b81";
+    }
 }
 
 function busy(t) {
