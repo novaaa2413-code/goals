@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Цели — план к цели</title>
+<style>
+html { min-height: 100%; }
+body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: linear-gradient(180deg, #1a1a2e, #16213e) fixed;
+    color: #e8e8f0;
+    margin: 0;
+    padding: 40px 16px;
+    min-height: 100vh;
+    box-sizing: border-box;
+    overflow-x: hidden;
+}
+.box { max-width: 640px; margin: 0 auto; }
+h1, h2 { color: #ffd166; }
+a { color: #6ee7b7; }
+textarea, input[type=text] {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    background: #0f3460;
+    border: 2px solid #3a5a8c;
+    border-radius: 10px;
+    color: #fff;
+    padding: 12px;
+    font-size: 16px;
+    resize: vertical;
+}
+button {
+    background: #e94560;
+    border: none;
+    border-radius: 10px;
+    color: #fff;
+    padding: 12px 24px;
+    font-size: 16px;
+    cursor: pointer;
+    display: inline-block;
+    margin-top: 10px;
+    white-space: normal;
+    max-width: 100%;
+}
+button:hover { background: #ff6b81; }
+button.del {
+    background: transparent;
+    border: 2px solid #e94560;
+    color: #ff6b81;
+}
+button.del:hover { background: #e94560; color: #fff; }
+button.del.mini { padding: 4px 10px; font-size: 14px; margin: 0; float: right; }
+.card {
+    background: rgba(255,255,255,0.06);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin: 12px 0;
+    overflow: hidden;
+}
+.card form { margin: 0; }
+.step {
+    background: rgba(255,255,255,0.06);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin: 10px 0;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+}
+.step input[type=checkbox] {
+    width: 22px;
+    height: 22px;
+    margin-top: 4px;
+    accent-color: #e94560;
+    flex-shrink: 0;
+}
+.step.done .stitle { text-decoration: line-through; color: #7a7a95; }
+.stitle { font-size: 17px; font-weight: bold; color: #ffd166; }
+.sdetail { margin-top: 4px; color: #c9c9dd; }
+.sdays { color: #6ee7b7; font-size: 14px; }
+.small { color: #9a9ab5; font-size: 14px; }
+.bar {
+    background: #0f3460;
+    border-radius: 8px;
+    height: 14px;
+    overflow: hidden;
+    margin: 8px 0;
+}
+.bar div { background: linear-gradient(90deg, #e94560, #ffd166); height: 100%; }
+.err { border: 2px solid #e94560; }
+#btn { margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="box" id="app"></div>
+<script>
+var FREE_PLANS = 2;
+var PRICE_MONTH = 200;
+var PRICE_YEAR = 1000;
+var SYS = "Ты помощник, который помогает человеку достигать его целей. "
+    + "Ты получаешь цель человека и составляешь план из 5-10 шагов. "
+    + "Правила по шагам: каждый шаг - конкретное действие с понятным результатом, а не растянутый кусок цели. "
+    + "Один шаг занимает от 1 до 7 дней, НИКОГДА не больше 14. "
+    + "Если человек указал срок (например 'за месяц'), разбей план на короткие шаги так, "
+    + "чтобы шаги суммарно укладывались в срок, и распредели их равномерно - никогда не вешай весь срок на один шаг. "
+    + "Если срока нет, ставь реалистичное время. "
+    + "В detail напиши 1-2 предложения: как именно делать шаг и как понять, что он готов. "
+    + 'Ответ верни СТРОГО в формате JSON без пояснений: {"steps": [{"title": "название шага", "detail": "как именно делать", "days": 3}]}, где days - сколько дней делать этот шаг.';
+
+function load() {
+    try { return JSON.parse(localStorage.getItem("goals")) || []; }
+    catch (e) { return []; }
+}
+function save(g) { localStorage.setItem("goals", JSON.stringify(g)); }
+
+function askAI(text) {
+    var u = "https://text.pollinations.ai/" + encodeURIComponent(text)
+        + "?json=true&model=openai&referrer=dreamapp&system=" + encodeURIComponent(SYS);
+    return fetch(u).then(function(r) {
+        if (!r.ok) throw new Error("AI перегружен (" + r.status + ")");
+        return r.text();
+    }).then(function(t) {
+        var a = t.indexOf("{"), b = t.lastIndexOf("}");
+        var data = JSON.parse(t.slice(a, b + 1));
+        var steps = (data.steps || []).filter(function(s) { return s.title; });
+        if (!steps.length) throw new Error("пустой план");
+        return steps;
+    });
+}
+
+function esc(s) {
+    var d = document.createElement("div");
+    d.textContent = s;
+    return d.innerHTML;
+}
+
+function home() {
+    var g = load();
+    var left = FREE_PLANS - +localStorage.getItem("planCount");
+    var h = "<h1>⭐ Цели</h1><p>Напиши свою цель — и получи план, как её достичь.</p>";
+    h += '<div class="card">';
+    if (left > 0) {
+        h += '<p class="small">Осталось бесплатных планов: ' + left + " из " + FREE_PLANS + "</p>";
+    } else {
+        h += '<p class="small">Бесплатные планы закончились. <button onclick="location.hash=\'#/pay\'">Оформить подписку</button></p>';
+    }
+    h += '<textarea id="dream" rows="3" placeholder="Например: выучить английский и уехать работать в другую страну"'
+        + (left <= 0 ? " disabled" : "") + "></textarea>";
+    h += '<button id="btn" onclick="createPlan()"' + (left <= 0 ? " disabled" : "") + ">Составить план ✨</button></div>";
+    if (g.length) {
+        h += "<h2>Мои цели</h2>";
+        g.forEach(function(x) {
+            var done = x.steps.filter(function(s) { return s.done; }).length;
+            var pct = x.steps.length ? Math.round(100 * done / x.steps.length) : 0;
+            h += '<div class="card"><a href="#/p/' + x.id + '">' + esc(x.title) + "</a>";
+            h += '<button class="del mini" onclick="delGoal(' + x.id + ')">🗑</button>';
+            h += '<div class="small">' + x.created + "</div>";
+            h += '<div class="bar"><div style="width:' + pct + '%"></div></div>';
+            h += '<div class="small">Шаги: ' + done + " / " + x.steps.length + "</div></div>";
+        });
+    }
+    app.innerHTML = h;
+}
+
+function plan(id) {
+    var x = load().filter(function(z) { return z.id === id; })[0];
+    if (!x) { location.hash = "#"; return; }
+    var done = x.steps.filter(function(s) { return s.done; }).length;
+    var pct = x.steps.length ? Math.round(100 * done / x.steps.length) : 0;
+    var h = '<a href="#">&larr; Мои цели</a>';
+    h += '<button class="del mini" onclick="delGoal(' + x.id + ')">🗑</button>';
+    h += "<h1>⭐ " + esc(x.title) + "</h1>";
+    h += '<div class="card"><div class="bar"><div style="width:' + pct + '%"></div></div>';
+    h += '<div class="small">Готово: ' + done + " из " + x.steps.length + "</div></div>";
+    x.steps.forEach(function(s, k) {
+        h += '<div class="step' + (s.done ? " done" : "") + '">';
+        h += '<input type="checkbox"' + (s.done ? " checked" : "") + ' onchange="toggleStep(' + id + "," + k + ')">';
+        h += "<span><span class=\"stitle\">Шаг " + (k + 1) + ". " + esc(s.title) + "</span>";
+        h += '<div class="sdetail">' + esc(s.detail) + "</div>";
+        h += '<div class="sdays">⏳ примерно ' + s.days + " дн.</div></span></div>";
+    });
+    h += '<div class="card"><h2>Переделать план 🔄</h2>';
+    h += '<p class="small">Напиши, что поменялось — и AI составит новый план.</p>';
+    h += '<input type="text" id="wish" placeholder="Например: у меня только 30 минут в день">';
+    h += '<button id="btn" onclick="remakePlan(' + id + ')">Переделать</button></div>';
+    app.innerHTML = h;
+}
+
+function pay() {
+    var h = '<a href="#">&larr; На главную</a><h1>Подписка ⭐</h1>';
+    h += "<p>Без подписки — " + FREE_PLANS + " бесплатных плана. С подпиской — планы без ограничений.</p>";
+    h += '<div class="card"><span class="stitle">Месяц — ' + PRICE_MONTH + ' ₽</span><p class="small">Для тех, кто пробует</p>';
+    h += '<button disabled>Оплата скоро 🔒</button></div>';
+    h += '<div class="card"><span class="stitle">Год — ' + PRICE_YEAR + ' ₽</span><p class="small">Выгода: 2 месяца бесплатно</p>';
+    h += '<button disabled>Оплата скоро 🔒</button></div>';
+    app.innerHTML = h;
+}
+
+function busy(t) {
+    var b = document.getElementById("btn");
+    if (b) { b.textContent = t; b.disabled = true; }
+}
+
+function createPlan() {
+    var dream = document.getElementById("dream").value.trim();
+    if (dream.length < 3) return;
+    busy("🧠 AI думает... до пары минут, не закрывай страницу");
+    askAI("Моя цель: " + dream).then(function(steps) {
+        var g = load();
+        var id = g.reduce(function(m, x) { return Math.max(m, x.id); }, 0) + 1;
+        g.unshift({ id: id, title: dream, created: new Date().toLocaleDateString("ru"), steps: steps });
+        save(g);
+        localStorage.setItem("planCount", +localStorage.getItem("planCount") + 1);
+        location.hash = "#/p/" + id;
+    }).catch(function() {
+        home();
+        app.innerHTML += '<div class="card err">😴 AI сейчас перегружен. Подожди минуту и попробуй ещё раз.</div>';
+    });
+}
+
+function remakePlan(id) {
+    var g = load();
+    var x = g.filter(function(z) { return z.id === id; })[0];
+    var wish = document.getElementById("wish").value.trim() || "просто сделай план лучше";
+    var old = x.steps.filter(function(s) { return !s.done; }).map(function(s) { return s.title; }).join("; ");
+    busy("🧠 AI переделывает... до пары минут, не закрывай");
+    askAI("Моя цель: " + x.title + ". Старый план: " + old + ". Пожелания: " + wish + ". Составь новый план.")
+        .then(function(steps) {
+            x.steps = steps;
+            save(g);
+            plan(id);
+        }).catch(function() {
+            plan(id);
+            app.innerHTML += '<div class="card err">😴 AI сейчас перегружен. Подожди минуту и попробуй ещё раз.</div>';
+        });
+}
+
+function toggleStep(id, k) {
+    var g = load();
+    var x = g.filter(function(z) { return z.id === id; })[0];
+    x.steps[k].done = x.steps[k].done ? 0 : 1;
+    save(g);
+    plan(id);
+}
+
+function delGoal(id) {
+    if (!confirm("Точно удалить цель со всеми шагами?")) return;
+    save(load().filter(function(x) { return x.id !== id; }));
+    location.hash = "#";
+}
+
+function route() {
+    var h = location.hash;
+    if (h.indexOf("#/p/") === 0) plan(+h.slice(4));
+    else if (h === "#/pay") pay();
+    else home();
+}
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>
