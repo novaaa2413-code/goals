@@ -90,6 +90,20 @@ button.del.mini { padding: 4px 10px; font-size: 14px; margin: 0; float: right; }
 }
 .bar div { background: linear-gradient(90deg, #e94560, #ffd166); height: 100%; }
 .err { border: 2px solid #e94560; }
+.win {
+    background: linear-gradient(135deg, rgba(255,209,102,0.18), rgba(233,69,96,0.15));
+    border: 2px solid #ffd166;
+    text-align: center;
+    padding: 24px 20px;
+    margin: 16px 0;
+    border-radius: 14px;
+    animation: pop 0.4s ease;
+}
+.win .big { font-size: 22px; font-weight: bold; color: #ffd166; }
+@keyframes pop {
+    0% { transform: scale(0.8); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+}
 #btn { margin-top: 10px; }
 </style>
 </head>
@@ -172,6 +186,10 @@ function plan(id) {
     var h = '<a href="#">&larr; Мои цели</a>';
     h += '<button class="del mini" onclick="delGoal(' + x.id + ')">🗑</button>';
     h += "<h1>⭐ " + esc(x.title) + "</h1>";
+    if (x.steps.length && done === x.steps.length) {
+        h += '<div class="win"><div class="big">🎉 Цель выполнена! Молодец!</div>';
+        h += '<p>Все ' + x.steps.length + ' шагов пройдены. Ставь следующую!</p></div>';
+    }
     h += '<div class="card"><div class="bar"><div style="width:' + pct + '%"></div></div>';
     h += '<div class="small">Готово: ' + done + " из " + x.steps.length + "</div></div>";
     x.steps.forEach(function(s, k) {
