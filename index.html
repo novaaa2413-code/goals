@@ -45,6 +45,12 @@ button {
     max-width: 100%;
 }
 button:hover { background: #ff6b81; }
+button.term {
+    background: #0f3460;
+    border: 2px solid #3a5a8c;
+    margin-right: 6px;
+}
+button.term:hover { background: #3a5a8c; }
 button.del {
     background: transparent;
     border: 2px solid #e94560;
@@ -116,8 +122,8 @@ var PRICE_YEAR = 1000;
 var SYS = "Ты помощник, который помогает человеку достигать его целей. "
     + "Ты получаешь цель человека и составляешь план из 5-10 шагов. "
     + "Правила по шагам: каждый шаг - конкретное действие с понятным результатом, а не растянутый кусок цели. "
-    + "Один шаг занимает от 1 до 7 дней, НИКОГДА не больше 14. "
-    + "Если человек указал срок (например 'за месяц'), разбей план на короткие шаги так, "
+    + "Один шаг занимает от 1 до 7 дней, НИКОГДА не больше 14 (если план рассчитан на год - один шаг может занимать до 30 дней). "
+    + "Если человек указал срок плана, разбей план на короткие шаги так, "
     + "чтобы шаги суммарно укладывались в срок, и распредели их равномерно - никогда не вешай весь срок на один шаг. "
     + "Если срока нет, ставь реалистичное время. "
     + "В detail напиши 1-2 предложения: как именно делать шаг и как понять, что он готов. "
@@ -162,7 +168,10 @@ function home() {
     }
     h += '<textarea id="dream" rows="3" placeholder="Например: выучить английский и уехать работать в другую страну"'
         + (left <= 0 ? " disabled" : "") + "></textarea>";
-    h += '<button id="btn" onclick="createPlan()"' + (left <= 0 ? " disabled" : "") + ">Составить план ✨</button></div>";
+    h += '<p class="small">Выбери срок плана:</p>';
+    h += '<button class="term" onclick="createPlan(10)"' + (left <= 0 ? " disabled" : "") + ">⚡ Быстрый · 10 дней</button>";
+    h += '<button class="term" onclick="createPlan(30)"' + (left <= 0 ? " disabled" : "") + ">🗓 Средний · 30 дней</button>";
+    h += '<button class="term" onclick="createPlan(365)"' + (left <= 0 ? " disabled" : "") + ">🏔 Долгий · год</button></div>";
     if (g.length) {
         h += "<h2>Мои цели</h2>";
         g.forEach(function(x) {
@@ -186,6 +195,8 @@ function plan(id) {
     var h = '<a href="#">&larr; Мои цели</a>';
     h += '<button class="del mini" onclick="delGoal(' + x.id + ')">🗑</button>';
     h += "<h1>⭐ " + esc(x.title) + "</h1>";
+    var names = { 10: "⚡ Быстрый · 10 дней", 30: "🗓 Средний · 30 дней", 365: "🏔 Долгий · год" };
+    h += '<p class="small">План: ' + (names[x.horizon] || "🗓 примерно " + (x.horizon || 30) + " дней") + "</p>";
     if (x.steps.length && done === x.steps.length) {
         h += '<div class="win"><div class="big">🎉 Цель выполнена! Молодец!</div>';
         h += '<p>Все ' + x.steps.length + ' шагов пройдены. Ставь следующую!</p></div>';
@@ -221,14 +232,15 @@ function busy(t) {
     if (b) { b.textContent = t; b.disabled = true; }
 }
 
-function createPlan() {
+function createPlan(days) {
     var dream = document.getElementById("dream").value.trim();
     if (dream.length < 3) return;
     busy("🧠 AI думает... до пары минут, не закрывай страницу");
-    askAI("Моя цель: " + dream).then(function(steps) {
+    document.querySelectorAll(".term").forEach(function(b) { b.disabled = true; });
+    askAI("Моя цель: " + dream + ". План должен занять примерно " + days + " дней.").then(function(steps) {
         var g = load();
         var id = g.reduce(function(m, x) { return Math.max(m, x.id); }, 0) + 1;
-        g.unshift({ id: id, title: dream, created: new Date().toLocaleDateString("ru"), steps: steps });
+        g.unshift({ id: id, title: dream, horizon: days, created: new Date().toLocaleDateString("ru"), steps: steps });
         save(g);
         localStorage.setItem("planCount", +localStorage.getItem("planCount") + 1);
         location.hash = "#/p/" + id;
@@ -244,7 +256,7 @@ function remakePlan(id) {
     var wish = document.getElementById("wish").value.trim() || "просто сделай план лучше";
     var old = x.steps.filter(function(s) { return !s.done; }).map(function(s) { return s.title; }).join("; ");
     busy("🧠 AI переделывает... до пары минут, не закрывай");
-    askAI("Моя цель: " + x.title + ". Старый план: " + old + ". Пожелания: " + wish + ". Составь новый план.")
+    askAI("Моя цель: " + x.title + ". План должен занять примерно " + (x.horizon || 30) + " дней. Старый план: " + old + ". Пожелания: " + wish + ". Составь новый план.")
         .then(function(steps) {
             x.steps = steps;
             save(g);
