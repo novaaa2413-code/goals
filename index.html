@@ -121,15 +121,25 @@ button.del.mini { padding: 4px 10px; font-size: 14px; margin: 0; float: right; }
     100% { transform: scale(1); opacity: 1; }
 }
 #btn { margin-top: 10px; }
+.admin-contact {
+    text-align: center;
+    font-size: 14px;
+    color: #b9a9d9;
+    margin-top: 22px;
+}
+.admin-contact a { color: #ffa94d; text-decoration: none; border-bottom: 1px dashed #ffa94d; }
+.admin-contact a:hover { color: #ffd166; }
 </style>
 </head>
 <body>
 <div class="box" id="app"></div>
+<div class="admin-contact">✉️ Связь с администратором: <a href="mailto:novaaa2413@gmail.com?subject=Вопрос по сайту Цели">novaaa2413@gmail.com</a></div>
 <script>
 var FREE_PLANS = 2;
 var PRICE_MONTH = 200;
 var PRICE_YEAR = 1000;
-var AUTHOR_CONTACT = "свяжись с автором сайта";
+var ADMIN_EMAIL = "novaaa2413@gmail.com";
+var AUTHOR_CONTACT = 'напиши администратору: <a href="mailto:' + ADMIN_EMAIL + '?subject=Оплата подписки Цели">' + ADMIN_EMAIL + '</a>';
 var MONTH_CODES = ["CELI-M7K2", "CELI-M9X4", "CELI-M5Q8"];
 var YEAR_CODES = ["CELI-Y4T6", "CELI-Y8W1"];
 var SYS = "Ты помощник, который помогает человеку достигать его целей. "
@@ -255,7 +265,7 @@ function home() {
             var done = x.steps.filter(function(s) { return s.done; }).length;
             var pct = x.steps.length ? Math.round(100 * done / x.steps.length) : 0;
             h += '<div class="card"><a href="#/p/' + x.id + '">' + esc(x.title) + "</a>";
-            h += '<button class="del mini" onclick="delGoal(' + x.id + ')">🗑</button>';
+            h += '<button class="del mini" onclick="delGoal(' + x.id + ', this)">🗑</button>';
             h += '<div class="small">' + x.created + "</div>";
             h += '<div class="bar"><div style="width:' + pct + '%"></div></div>';
             h += '<div class="small">Шаги: ' + done + " / " + x.steps.length + "</div></div>";
@@ -270,7 +280,7 @@ function plan(id) {
     var done = x.steps.filter(function(s) { return s.done; }).length;
     var pct = x.steps.length ? Math.round(100 * done / x.steps.length) : 0;
     var h = '<a href="#">&larr; Мои цели</a>';
-    h += '<button class="del mini" onclick="delGoal(' + x.id + ')">🗑</button>';
+    h += '<button class="del mini" onclick="delGoal(' + x.id + ', this)">🗑</button>';
     h += "<h1>⭐ " + esc(x.title) + "</h1>";
     var firstPending = x.steps.findIndex(function(s) { return !s.done; });
     if (firstPending >= 0 && new Date() >= deadline(x, firstPending)) {
@@ -382,8 +392,23 @@ function toggleStep(id, k) {
     plan(id);
 }
 
-function delGoal(id) {
-    if (!confirm("Точно удалить цель со всеми шагами?")) return;
+// удаление в два клика (без всплывающих окон): 1-й клик — «Точно?», 2-й — удаляет
+var delArm = {};
+function delGoal(id, btn) {
+    if (!delArm[id]) {
+        delArm[id] = true;
+        if (btn) {
+            btn.textContent = "Точно удалить?";
+            btn.style.background = "#e94560";
+            btn.style.color = "#fff";
+        }
+        setTimeout(function () {
+            delArm[id] = false;
+            route(); // вернуть кнопке обычный вид, если цель так и не удалили
+        }, 3000);
+        return;
+    }
+    delArm[id] = false;
     save(load().filter(function(x) { return x.id !== id; }));
     if (location.hash !== "#") location.hash = "#";
     else route();
